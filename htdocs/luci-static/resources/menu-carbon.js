@@ -14,6 +14,7 @@
  * All calls below are read-only, except the interface language switch.
  */
 
+const callSensor = rpc.declare({ object: 'luci.carbon_update', method: 'sensor', expect: { '': {} }, nobatch: true });
 const callBoard = rpc.declare({ object: 'system', method: 'board', expect: { '': {} } });
 const callInfo = rpc.declare({ object: 'system', method: 'info', expect: { '': {} } });
 const callIfaces = rpc.declare({ object: 'network.interface', method: 'dump', expect: { 'interface': [] } });
@@ -202,9 +203,16 @@ const provider = {
 		fs.read('/proc/sys/net/netfilter/nf_conntrack_count'),
 		fs.read('/proc/sys/net/netfilter/nf_conntrack_max').catch(() => null)
 	]),
-	temperatures: () => (sensors || (sensors = findSensors())).then((list) => Promise.all(list.map((s) =>
+	temperatures: async () => {
+		try {
+			const result = await callSensor();
+			if (Number.isFinite(result.value) && result.value >= 0 && result.value < 200000)
+				return [{ name: 'CPU', value: result.value }];
+		} catch (_) { /* Local sensors remain available without the updater. */ }
+		return (sensors || (sensors = findSensors())).then((list) => Promise.all(list.map((s) =>
 		fs.read(s.path).then((v) => ({ name: s.name, value: parseInt(v, 10) })).catch(() => null)
 	))).then((r) => r.filter((x) => x && x.value > -40000 && x.value < 200000))
+	}
 };
 
 /*

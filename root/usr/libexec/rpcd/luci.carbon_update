@@ -131,6 +131,7 @@ status_reply() {
 	mirror_prefix; json_add_string mirror "$mirror"
 	json_add_string logo "$(logo_url)"
 	json_add_boolean default_home "$(default_home)"
+	json_add_string sensor_command "$(uci -q get carbon.sensor.command)"
 	json_add_string content_width "$(content_width)"
 	json_add_boolean dashboard_custom "$(dashboard_custom)"
 	json_add_boolean simple_menu_custom "$(simple_menu_custom)"
@@ -304,6 +305,52 @@ set_default_home() {
 		error_reply state; return
 	}
 	json_init; json_add_boolean default_home "$value"; json_dump
+}
+
+# Accept the legacy pipeline as a suffix only. Never evaluate user input.
+parse_sensor() {
+	[ "${#1}" -le 256 ] || return 1
+	case "$1" in *'
+'*) return 1 ;; esac
+	printf '%s\n' "$1" | grep -Eq '^ssh -i /root/\.ssh/[a-zA-Z0-9_-]+ [a-zA-Z0-9_][a-zA-Z0-9_-]*@([0-9]{1,3}\.){3}[0-9]{1,3} -p [0-9]{1,5} cat /sys/class/thermal/thermal_zone[0-9]+/temp(\|sort -nr\|head -n1\|cut -c-2)?$' || return 1
+	set -- $1
+	key=$3 host=$4 port=$6 sensor=${8%%|*}
+	[ "$port" -gt 0 ] && [ "$port" -le 65535 ]
+}
+
+set_sensor() {
+	json_load "$input" && json_get_var cmd command || { error_reply invalid; return; }
+	[ -z "$cmd" ] || parse_sensor "$cmd" || { error_reply invalid; return; }
+	[ -f /etc/config/carbon ] || touch /etc/config/carbon || { error_reply state; return; }
+	uci set carbon.sensor=sensor && { [ -z "$cmd" ] && { uci -q delete carbon.sensor.command || :; } || uci set "carbon.sensor.command=$cmd"; } && uci commit carbon || {
+		uci -q revert carbon.sensor
+		error_reply state; return
+	}
+	rm -f "$state_dir/sensor"
+	printf '%s\n' '{"saved":true}'
+}
+
+read_sensor() {
+	cmd=$(uci -q get carbon.sensor.command)
+	parse_sensor "$cmd" || return 1
+	cache=$state_dir/sensor
+	if command -v flock >/dev/null; then
+		exec 6>"$cache.lock"
+		flock -n 6 || return 1
+	fi
+	now=$(date +%s)
+	if [ -f "$cache" ] && read -r stamp value < "$cache" &&
+		[ "$now" -ge "$stamp" ] && [ "$((now-stamp))" -lt 10 ]; then
+		[ -n "$value" ] || return 1
+	else
+		value=$(timeout 4 ssh -n -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+			-o IdentitiesOnly=yes -o ConnectTimeout=3 -i "$key" -p "$port" "$host" cat "$sensor" 2>/dev/null) || value=
+		case "$value" in ''|*[!0-9]*|0?*) value= ;; esac
+		[ "${#value}" -le 6 ] && [ "${value:-0}" -lt 200000 ] || value=
+		printf '%s %s\n' "$now" "$value" > "$cache.$$" && mv "$cache.$$" "$cache"
+		[ -n "$value" ] || return 1
+	fi
+	printf '{"value":%s}\n' "$value"
 }
 
 content_width() {
@@ -614,11 +661,11 @@ logo() {
 }
 
 case "$1" in
-	list) printf '%s\n' '{"status":{},"check":{},"upgrade":{"version":""},"configure":{"mirror":""},"logo":{"action":""},"set_default_home":{"enabled":""},"set_content_width":{"width":""},"set_dashboard":{"action":"","hero":"","topology":"","sections":"","monitor":"","tiles":"","details":""},"set_simple_menu":{"action":"","common":"","system":""}}' ;;
+	list) printf '%s\n' '{"sensor":{},"set_sensor":{"command":""},"status":{},"check":{},"upgrade":{"version":""},"configure":{"mirror":""},"logo":{"action":""},"set_default_home":{"enabled":""},"set_content_width":{"width":""},"set_dashboard":{"action":"","hero":"","topology":"","sections":"","monitor":"","tiles":"","details":""},"set_simple_menu":{"action":"","common":"","system":""}}' ;;
 	call)
 		input=$(cat)
 		prepare || { error_reply state; exit 0; }
-		case "$2" in status) status_reply ;; check|upgrade) start_job "$2" ;; configure) configure ;; set_default_home) set_default_home ;; set_content_width) set_content_width ;; set_dashboard) set_dashboard ;; set_simple_menu) set_simple_menu ;; logo) logo ;; *) error_reply invalid ;; esac
+		case "$2" in sensor) read_sensor || echo '{}' ;; set_sensor) set_sensor ;; status) status_reply ;; check|upgrade) start_job "$2" ;; configure) configure ;; set_default_home) set_default_home ;; set_content_width) set_content_width ;; set_dashboard) set_dashboard ;; set_simple_menu) set_simple_menu ;; logo) logo ;; *) error_reply invalid ;; esac
 		;;
 	worker)
 		job=${0%/*}; requested=${3:-}; failure=interrupted; complete=0

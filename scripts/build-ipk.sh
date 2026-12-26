@@ -9,6 +9,7 @@
 # Usage: sh scripts/build-ipk.sh [output-dir]
 #
 set -eu
+umask 022
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-"$ROOT/dist"}
@@ -31,6 +32,9 @@ mkdir -p "$DATA/www" "$DATA/usr/share/ucode/luci" "$CTRL" "$OUT"
 cp -R "$ROOT/htdocs/." "$DATA/www/"
 cp -R "$ROOT/ucode/." "$DATA/usr/share/ucode/luci/"
 cp -R "$ROOT/root/." "$DATA/"
+# Normalize copied modes even when the checkout was created under umask 077.
+find "$DATA" -type d -exec chmod 0755 {} +
+find "$DATA" -type f -exec chmod 0644 {} +
 chmod 0755 "$DATA/etc/uci-defaults/30_luci-theme-carbon"
 chmod 0755 "$DATA/usr/libexec/rpcd/luci.carbon_update"
 find "$DATA" -name '.DS_Store' -exec rm {} +

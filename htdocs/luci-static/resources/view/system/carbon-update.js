@@ -18,6 +18,7 @@ const upgrade = call('upgrade', [ 'version' ]);
 const configure = call('configure', [ 'mirror' ]);
 const setDefaultHome = call('set_default_home', [ 'enabled' ]);
 const setContentWidth = call('set_content_width', [ 'width' ]);
+const setSensor = call('set_sensor', [ 'command' ]);
 const setDashboard = call('set_dashboard', [ 'action', 'hero', 'topology', 'sections', 'monitor', 'tiles', 'details' ]);
 const setSimpleMenu = call('set_simple_menu', [ 'action', 'common', 'system' ]);
 const setLogo = call('logo', [ 'action' ]);
@@ -277,6 +278,29 @@ function widthSection(data) {
 		tip: tr('Standard keeps a consistent maximum width across pages (1240–1720 px by screen size). Full width fills the available screen width. Saved on this router across devices and firmware upgrades.'),
 		control: input
 	});
+}
+
+function sensorSection(data) {
+	const zh = /^zh/i.test(document.documentElement.lang || L.env?.lang || '');
+	const state = note();
+	const input = E('textarea', { id: 'carbon-sensor', rows: 4, style: 'width:100%', spellcheck: 'false',
+		placeholder: 'ssh -i /root/.ssh/id_rsa root@192.168.0.6 -p 22 cat /sys/class/thermal/thermal_zone2/temp' });
+	input.value = data.sensor_command || '';
+	const save = E('button', { type: 'button', class: 'cbi-button cbi-button-save', click: async () => {
+		save.disabled = input.disabled = true;
+		state.textContent = tr('Saving…');
+		try {
+			const result = await setSensor(input.value.trim());
+			state.textContent = result.saved ? (zh ? '已保存' : 'Saved') :
+				(result.error === 'invalid' ? (zh ? '请按示例格式输入命令' : 'Use the example SSH format') : message(result.error));
+		} catch (e) { state.textContent = e.message; }
+		finally { save.disabled = input.disabled = !writable(); }
+	}}, zh ? '保存' : 'Save');
+	save.disabled = input.disabled = !writable();
+	return row({ title: zh ? 'CPU 温度自定义命令' : 'CPU temperature command', labelFor: 'carbon-sensor', status: state,
+		tip: zh ? '仅支持示例格式的 SSH 温度读取命令。需配置免密登录并验证主机密钥。留空恢复本机检测。' :
+			'Use the SSH format shown with a trusted host and key login. Leave blank for local sensors.',
+		control: E('div', {}, [input, save]) });
 }
 
 function dashboardSection(data) {
@@ -638,7 +662,7 @@ return view.extend({
 		return E('div', { 'class': 'cbi-map cb-update' }, [
 			E('h2', {}, tr('Carbon Theme Settings')),
 			group(tr('Appearance'), [...(customHome ? [homeSection(data)] : []), logoSection(data), widthSection(data)]),
-			group(tr('Customize'), [dashboardSection(data), simpleMenuSection(data), deviceNamesSection(data)]),
+			group(tr('Customize'), [dashboardSection(data), sensorSection(data), simpleMenuSection(data), deviceNamesSection(data)]),
 			group(tr('Updates'), [updates.main, updates.notes, mirrorSection(data), updates.log])
 		]);
 	},
