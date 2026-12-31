@@ -3,7 +3,7 @@
 # Build luci-theme-carbon_<version>_all.ipk without the OpenWrt SDK.
 #
 # The theme is architecture independent (CSS/JS/templates only), so a
-# plain tar-based .ipk works on every OpenWrt 23.05 / 24.10 device that
+# plain tar-based .ipk works on every OpenWrt 24.10 device that
 # uses opkg. For OpenWrt 25.x (apk) build with the SDK and the Makefile.
 #
 # Usage: sh scripts/build-ipk.sh [output-dir]

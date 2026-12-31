@@ -1,7 +1,7 @@
 #!/bin/sh
 #
 # Build carbon-install.sh — a single self-extracting installer for opkg and
-# apk based OpenWrt / ImmortalWrt (LuCI 23.05+).
+# apk based OpenWrt / ImmortalWrt (LuCI 24.10+).
 #
 # Usage: sh scripts/build-installer.sh [output-dir] [--ipk FILE] [--apk FILE] [--key FILE] [--index FILE]
 #   --ipk    .ipk to embed for opkg (default: built with scripts/build-ipk.sh)

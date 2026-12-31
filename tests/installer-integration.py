@@ -1,4 +1,4 @@
-"""carbon-install.sh against the real apk (OpenWrt 25.12) and opkg (23.05 / 24.10) managers.
+"""carbon-install.sh against the real apk (OpenWrt 25.12) and opkg (24.10) managers.
 
 Usage: python3 tests/installer-integration.py      (requires Docker and network access)
 Fixture packages are disposable: the APK is signed with a throwaway test key, the
@@ -18,7 +18,6 @@ OUT = ROOT / '.cache' / 'installer-tests'
 ALPINE = 'alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2'
 APK_IMAGE = 'openwrt/rootfs:x86_64-25.12.6@sha256:14401c04218c2e0da0448f099710ada2460636a92395f353351cc616cf3f67af'
 OPKG_IMAGE = 'openwrt/rootfs:x86_64-24.10.8@sha256:9972a4b4747cd136abd597475d7b88c51a49fd849d0d53f069a2f4bf446061b9'
-OPKG_23_IMAGE = 'openwrt/rootfs:x86_64-23.05.6@sha256:f53afb386d05651ada9a4a964e0779930f30962a2abc2fadf1b03bfcbcbabb14'
 DEPS = "CARBON_DEPS='curl ca-bundle flock'"   # luci-base is not needed by the fixtures
 PREPARE = ('mkdir -p /usr/share/ucode/luci/template /var/lock && touch /usr/share/ucode/luci/template/header.ut /etc/config/luci && '
            'uci set luci.main=core && uci set luci.themes=internal && uci commit luci')
@@ -71,8 +70,6 @@ class Router:
                          '--mount', f'type=bind,source={ROOT},target=/source,readonly',
                          image, 'sleep', '900')[1].strip()
         self.sh(PREPARE)
-        if image == OPKG_23_IMAGE:
-            self.sh("sed -i 's|https://downloads.openwrt.org/releases/|https://archive.openwrt.org/releases/|g' /etc/opkg/distfeeds.conf")
 
     def sh(self, command, check=True):
         return docker('exec', self.id, 'sh', '-c', command, check=check)
@@ -183,25 +180,6 @@ class InstallerTests(unittest.TestCase):
 
     def test_opkg_native_install_and_uninstall_24_10(self):
         self.assert_opkg_lifecycle(OPKG_IMAGE)
-
-    def test_opkg_native_install_and_uninstall_23_05(self):
-        self.assert_opkg_lifecycle(OPKG_23_IMAGE)
-
-    def test_opkg_23_05_sdk_version_not_downgraded_and_same_reinstalls(self):
-        fixture_ipk(OUT / 'sdk-newer.ipk', version='1.1.0-2', deps='')
-        fixture_ipk(OUT / 'sdk-same.ipk', version='1.1.0-1', deps='')
-        r = self.router(OPKG_23_IMAGE)
-        r.sh('opkg install /source/.cache/installer-tests/sdk-newer.ipk')
-        code, out = r.install(f'{DEPS} sh {self.good}')
-        self.assertEqual(code, 0, out)
-        self.assertIn('newer than this installer', out)
-        self.assertIn('Version: 1.1.0-2', r.sh('opkg status luci-theme-carbon')[1])
-
-        r.sh('opkg remove luci-theme-carbon && opkg install /source/.cache/installer-tests/sdk-same.ipk')
-        code, out = r.install(f'{DEPS} sh {self.good}')
-        self.assertEqual(code, 0, out)
-        self.assertIn('Done. Carbon is installed with opkg', out)
-        self.assertIn('Version: 1.1.0-r1', r.sh('opkg status luci-theme-carbon')[1])
 
 
 if __name__ == '__main__':

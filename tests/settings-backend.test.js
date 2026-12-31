@@ -623,7 +623,7 @@ function updaterEnv({ withSetsid = false, manager = 'opkg', installedVersion = '
 		makeStub('setsid', '#!/bin/sh\necho "setsid $*" >> "' + log + '"\nexec "$@"\n');
 	}
 	if (manager === 'opkg') {
-		// Mirror real OpenWrt 23.05 opkg compare-versions: without normalizing -N to -rN,
+		// Mirror real opkg compare-versions: without normalizing -N to -rN,
 		// opkg treats -r1 as greater than -1 and -2 because letters sort after digits.
 		makeStub('opkg', `#!/bin/sh
 echo "opkg $*" >> "${log}"
@@ -664,7 +664,7 @@ esac
 	return { dir, bin, log, run, readLog: () => fs.readFileSync(log, 'utf8') };
 }
 
-test('tools_ready and start_job work without setsid (OpenWrt 23.05) while preserving setsid when present', () => {
+test('tools_ready and start_job work without setsid while preserving setsid when present', () => {
 	const noSetsid = updaterEnv({ withSetsid: false, installedVersion: '1.1.8-r1' });
 	const withSetsid = updaterEnv({ withSetsid: true, installedVersion: '1.1.8-r1' });
 	try {
@@ -712,7 +712,7 @@ test('tools_ready and start_job work without setsid (OpenWrt 23.05) while preser
 	}
 });
 
-test('opkg recognizes OpenWrt 23.05 SDK versions without -r prefix and compares revisions accurately', () => {
+test('opkg recognizes opkg SDK versions without -r prefix and compares revisions accurately', () => {
 	const env = updaterEnv({ installedVersion: '1.1.8-1' });
 	try {
 		assert.equal(env.run('installed; printf "%s %s %s" "$manager" "$managed" "$current"'), 'opkg 1 1.1.8-1');
@@ -740,7 +740,7 @@ test('opkg recognizes OpenWrt 23.05 SDK versions without -r prefix and compares 
 	}
 });
 
-test('settings view treats 23.05 SDK 1.1.8-1 as matching latest 1.1.8-r1', () => {
+test('settings view treats opkg SDK 1.1.8-1 as matching latest 1.1.8-r1', () => {
 	const nodes = [];
 	function E(tag, attrs = {}, children) {
 		const node = { tag, attrs, children, hidden: false, disabled: false, textContent: '', innerHTML: '' };

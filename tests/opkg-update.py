@@ -1,4 +1,4 @@
-"""Upgrade legacy and 23.05 SDK IPKs using real OpenWrt 23.05 and 24.10 opkg managers."""
+"""Upgrade legacy IPKs using real OpenWrt 24.10 opkg managers."""
 import hashlib
 import io
 import json
@@ -10,10 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / '.cache' / 'opkg-update'
-IMAGES = {
-    '24.10': 'openwrt/rootfs:x86_64-24.10.8@sha256:9972a4b4747cd136abd597475d7b88c51a49fd849d0d53f069a2f4bf446061b9',
-    '23.05': 'openwrt/rootfs:x86_64-23.05.6@sha256:f53afb386d05651ada9a4a964e0779930f30962a2abc2fadf1b03bfcbcbabb14',
-}
+OPKG_IMAGE = 'openwrt/rootfs:x86_64-24.10.8@sha256:9972a4b4747cd136abd597475d7b88c51a49fd849d0d53f069a2f4bf446061b9'
 
 
 def docker(*args, input=None):
@@ -22,19 +19,13 @@ def docker(*args, input=None):
     return r.stdout.decode()
 
 
-def install_opkg_tools(container, image):
+def install_opkg_tools(container):
     docker('exec', container, 'mkdir', '-p', '/var/lock')
     # An unrelated feed can fail to refresh while all required packages are available.
     # Stream opkg output so a failed download remains visible after container cleanup.
     command = ['docker', 'exec', container, 'sh', '-c', 'opkg update; opkg install curl ca-bundle flock']
     result = None
     for attempt in range(1, 4):
-        # Keep the image's default feeds first. Retry the archive once, then restore.
-        if image == IMAGES['23.05'] and attempt > 1:
-            src, dst = ('downloads', 'archive') if attempt == 2 else ('archive', 'downloads')
-            docker('exec', container, 'sed', '-i',
-                   f's|https://{src}.openwrt.org/releases/|https://{dst}.openwrt.org/releases/|g',
-                   '/etc/opkg/distfeeds.conf')
         result = subprocess.run(command, timeout=180)
         if result.returncode == 0:
             return
@@ -77,7 +68,7 @@ class OpkgUpgrade(unittest.TestCase):
                'sh', '-c', 'apk add --no-cache tar && sh /source/scripts/build-ipk.sh /out')
         cls.content = (OUT / cls.name).read_bytes()
 
-    def run_upgrade(self, image, legacy_version, expect_setsid, fallback_to_pages=False):
+    def run_upgrade(self, image, legacy_version, fallback_to_pages=False):
         make_ipk(
             OUT / f'legacy-{legacy_version}.ipk',
             legacy_version,
@@ -98,8 +89,8 @@ class OpkgUpgrade(unittest.TestCase):
             self.fail('Worker did not finish')
         try:
             has_setsid = shell('if command -v setsid >/dev/null 2>&1; then echo yes; else echo no; fi').strip()
-            self.assertEqual(has_setsid, 'yes' if expect_setsid else 'no')
-            install_opkg_tools(c, image)
+            self.assertEqual(has_setsid, 'yes')
+            install_opkg_tools(c)
             shell('sh /source/tests/opkg-lock.sh')
             shell(f'opkg install /source/.cache/opkg-update/legacy-{legacy_version}.ipk; cp -r /source/root/usr/. /usr/; chmod 755 /usr/libexec/rpcd/luci.carbon_update')
             put('/tmp/release.json', json.dumps(dict(tag_name='v' + self.fullversion.split('-r')[0], draft=False, prerelease=False, body='IPK test',
@@ -147,63 +138,10 @@ esac
             docker('rm', '-f', c)
 
     def test_legacy_hook_does_not_reset_preferences_24_10(self):
-        self.run_upgrade(IMAGES['24.10'], '1.0.0-r1', expect_setsid=True)
+        self.run_upgrade(OPKG_IMAGE, '1.0.0-r1')
 
     def test_openwrt_24_10_pages_fallback_when_github_fails(self):
-        self.run_upgrade(IMAGES['24.10'], '1.0.0-r1', expect_setsid=True, fallback_to_pages=True)
-
-    def test_openwrt_23_05_upgrades_without_setsid_and_from_sdk_version(self):
-        self.run_upgrade(IMAGES['23.05'], '1.0.0-1', expect_setsid=False)
-
-    def test_openwrt_23_05_same_sdk_version_is_not_offered_as_upgrade(self):
-        same_sdk_ver = self.fullversion.replace('-r', '-')
-        make_ipk(OUT / f'same-{same_sdk_ver}.ipk', same_sdk_ver)
-        c = docker('run', '-d', '--platform', 'linux/amd64',
-                   '--mount', f'type=bind,source={ROOT},target=/source,readonly',
-                   IMAGES['23.05'], 'sleep', '600').strip()
-        def shell(command): return docker('exec', c, 'sh', '-c', command)
-        def put(path, text): docker('exec', '-i', c, 'sh', '-c', 'cat > "$1"', 'sh', path, input=text)
-        def rpc(method, payload=None):
-            return json.loads(docker('exec', '-i', c, '/usr/libexec/rpcd/luci.carbon_update', 'call', method, input=json.dumps(payload or {})))
-        def wait():
-            for _ in range(100):
-                result = rpc('status')
-                if not result.get('busy'): return result
-                time.sleep(.1)
-            self.fail('Worker did not finish')
-        try:
-            install_opkg_tools(c, IMAGES['23.05'])
-            shell(f'opkg install /source/.cache/opkg-update/same-{same_sdk_ver}.ipk; cp -r /source/root/usr/. /usr/; chmod 755 /usr/libexec/rpcd/luci.carbon_update')
-            put('/tmp/release.json', json.dumps(dict(tag_name='v' + self.fullversion.split('-r')[0], draft=False, prerelease=False, body='IPK test',
-                assets=[dict(name=self.name, size=len(self.content), digest='sha256:' + hashlib.sha256(self.content).hexdigest())])))
-            shell('mv /usr/bin/curl /usr/bin/test-real-curl')
-            put('/usr/bin/curl', '''#!/bin/sh
-while [ "$#" -gt 0 ]; do
- case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac
- shift
-done
-case "$url" in
- https://api.github.com/repos/mrjoechen/luci-theme-carbon/releases/latest) [ ! -f /tmp/github-fail ] || exit 22; cp /tmp/release.json "$out" ;;
- https://mrjoechen.github.io/luci-theme-carbon/updates/latest.json) cp /tmp/release.json "$out" ;;
- *) exit 22 ;;
-esac
-''')
-            shell('chmod 755 /usr/bin/curl')
-            self.assertTrue(rpc('check')['started'])
-            checked = wait()
-            self.assertEqual((checked['current'], checked['latest'], checked['reason']), (same_sdk_ver, self.fullversion, ''), checked)
-            self.assertIn('Checking release from github', checked['log'])
-            self.assertNotIn('Checking release from pages', checked['log'])
-            self.assertFalse(checked['can_upgrade'], checked)
-            self.assertEqual(rpc('upgrade', dict(version=self.fullversion))['error'], 'stale')
-            shell('touch /tmp/github-fail')
-            self.assertTrue(rpc('check')['started'])
-            checked = wait()
-            self.assertEqual((checked['current'], checked['latest'], checked['reason']), (same_sdk_ver, self.fullversion, ''), checked)
-            self.assertIn('Checking release from pages', checked['log'])
-            self.assertFalse(checked['can_upgrade'], checked)
-        finally:
-            docker('rm', '-f', c)
+        self.run_upgrade(OPKG_IMAGE, '1.0.0-r1', fallback_to_pages=True)
 
 
 if __name__ == '__main__':

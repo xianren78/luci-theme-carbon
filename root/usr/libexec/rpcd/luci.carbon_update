@@ -284,7 +284,7 @@ start_job() {
 	cp "$0" "$job/worker" && chmod 700 "$job/worker" || { error_reply space; return; }
 	case "$1" in check) write_status checking ;; upgrade) write_status downloading ;; esac
 	# Keep the inherited flock until the worker exits, even across rpcd reloads.
-	# OpenWrt 23.05's default BusyBox omits setsid; fall back to a HUP-immune subshell.
+	# Keep the worker alive on custom BusyBox builds without setsid.
 	if command -v setsid >/dev/null 2>&1; then
 		setsid "$job/worker" worker "$1" "${requested:-}" </dev/null >"$job/log" 2>&1 &
 	else

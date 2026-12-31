@@ -92,7 +92,7 @@ test('luci.carbon_topology exists, imports rtnl before uci/fs, and is strictly r
 	assert.equal(fs.existsSync(PLUGIN), true, 'plugin file must exist');
 	const src = fs.readFileSync(PLUGIN, 'utf8');
 
-	// OpenWrt 23.05 ucode VM safety: rtnl MUST be imported before uci and fs
+	// OpenWrt ucode VM safety: rtnl MUST be imported before uci and fs
 	const iRtnl = src.indexOf("import * as rtnl from 'rtnl'");
 	const iUci = src.indexOf("from 'uci'");
 	const iFs = src.indexOf("from 'fs'");

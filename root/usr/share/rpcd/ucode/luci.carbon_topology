@@ -11,7 +11,7 @@
 'use strict';
 
 // Import rtnl BEFORE uci and fs so stripped firmware without ucode-mod-rtnl
-// fails cleanly at load time without touching shared ucode module state on 23.05.
+// fails cleanly at load time without touching shared ucode module state.
 import * as rtnl from 'rtnl';
 import { cursor } from 'uci';
 import { lsdir, readfile } from 'fs';

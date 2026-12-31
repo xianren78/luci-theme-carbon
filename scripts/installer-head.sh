@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Carbon theme installer for OpenWrt / ImmortalWrt (LuCI 23.05 and later).
+# Carbon theme installer for OpenWrt / ImmortalWrt (LuCI 24.10 and later).
 #
 #   sh carbon-install.sh               install or upgrade
 #   sh carbon-install.sh --trust-key   also trust Carbon's APK key for LuCI package uploads
@@ -89,7 +89,7 @@ pkg_version() {
 	esac
 }
 
-# Normalize OpenWrt 23.05 opkg revisions (X.Y.Z-N → X.Y.Z-rN) before comparing.
+# Normalize opkg revisions (X.Y.Z-N → X.Y.Z-rN) before comparing.
 norm_opkg_version() { printf '%s\n' "$1" | sed 's/^\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)-\([0-9][0-9]*\)$/\1-r\2/'; }
 
 # Prints <, = or > comparing version $2 with $3.
@@ -219,7 +219,7 @@ do_install() {
 		[ "$(id -u)" = 0 ] || die "please run as root"
 	fi
 	[ -f "$ROOT/usr/share/ucode/luci/template/header.ut" ] || \
-		die "LuCI with ucode templates (OpenWrt 23.05 or later) is required"
+		die "LuCI with ucode templates (OpenWrt 24.10 or later) is required"
 
 	unpack
 	say "Installing Carbon theme $VERSION ..."

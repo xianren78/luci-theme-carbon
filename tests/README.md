@@ -10,11 +10,11 @@
 | Unit: release body — one bilingual file per release, each language read through once, legacy notes (`release-notes.test.js`) | `npm test` | Node 18+, `sh` |
 | Browser: preview pages, accessibility, minified build parity | `npm run test:browser` | `npm ci`, `npx playwright install chromium` |
 | Installer control flow (stub apk/opkg/uci) | `npm test` | Node 18+, `sh`, `tar` |
-| Installer with real apk (25.12) and opkg (23.05 / 24.10) | `python3 tests/installer-integration.py` | Docker, network |
+| Installer with real apk (25.12) and opkg (24.10) | `python3 tests/installer-integration.py` | Docker, network |
 | Theme templates rendered by OpenWrt's ucode | see below | Docker |
 | Updater (APK and IPK) | see [online-update.md](../docs/online-update.md#maintainers) | Docker |
 
-The opkg integration suite also runs `tests/opkg-lock.sh` in OpenWrt 23.05 and 24.10 containers. It checks that concurrent production-wrapper calls remain serialized under BusyBox ash, do not pass the lock descriptor to opkg, preserve failures and release the lock afterwards.
+The opkg integration suite also runs `tests/opkg-lock.sh` in OpenWrt 24.10 containers. It checks that concurrent production-wrapper calls remain serialized under BusyBox ash, do not pass the lock descriptor to opkg, preserve failures and release the lock afterwards.
 
 The browser suite also checks every bundled catalogue in the sidebar, the custom-logo hero, the settings page layout (`tests/fixtures/settings.html`), the language listbox, and the plugin adapters (DiskMan partition bar) against copied plugin markup. Table dropdown regressions use LuCI's open/closed DOM states to check that options beyond the last row receive pointer events, including plugin cells without `.cbi-value-field`, on desktop/phone and in light/dark mode against source/minified CSS. It serves the repository and a minified copy locally, runs `tests/navigation.html` at 390 × 844, loads the preview in Chinese/English × light/dark × desktop/phone (set `CARBON_SCREENSHOTS=1` to write screenshots to `.cache/screenshots/`; off by default), checks the dashboard data, the language switch, keyboard/touch behaviour of the rail and drawer, and compares computed styles of the minified release build with the sources.
 
@@ -25,7 +25,6 @@ Realtime graph regressions (`node --test tests/browser/realtime.test.js`) execut
 Render the templates with the real ucode runtime:
 
 ```bash
-docker run --rm --mount "type=bind,source=$PWD,target=/source,readonly" openwrt/rootfs:x86_64-23.05.6 sh /source/tests/template-render.sh
 docker run --rm --mount "type=bind,source=$PWD,target=/source,readonly" openwrt/rootfs:x86_64-24.10.8 sh /source/tests/template-render.sh
 ```
 

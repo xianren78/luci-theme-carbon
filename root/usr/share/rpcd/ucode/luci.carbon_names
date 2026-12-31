@@ -7,7 +7,7 @@
 //   reset - remove all saved device entries without touching other carbon sections.
 //
 // Imports only uci and fs (no netlink dependency), so it loads cleanly on every
-// OpenWrt / ImmortalWrt 23.05+ firmware with ucode LuCI.
+// OpenWrt / ImmortalWrt 24.10+ firmware with ucode LuCI.
 
 'use strict';
 
