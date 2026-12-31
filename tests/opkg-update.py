@@ -24,15 +24,17 @@ def docker(*args, input=None):
 
 def install_opkg_tools(container, image):
     docker('exec', container, 'mkdir', '-p', '/var/lock')
-    if image == IMAGES['23.05']:
-        docker('exec', container, 'sed', '-i',
-               's|https://downloads.openwrt.org/releases/|https://archive.openwrt.org/releases/|g',
-               '/etc/opkg/distfeeds.conf')
     # An unrelated feed can fail to refresh while all required packages are available.
     # Stream opkg output so a failed download remains visible after container cleanup.
     command = ['docker', 'exec', container, 'sh', '-c', 'opkg update; opkg install curl ca-bundle flock']
     result = None
     for attempt in range(1, 4):
+        # Keep the image's default feeds first. Retry the archive once, then restore.
+        if image == IMAGES['23.05'] and attempt > 1:
+            src, dst = ('downloads', 'archive') if attempt == 2 else ('archive', 'downloads')
+            docker('exec', container, 'sed', '-i',
+                   f's|https://{src}.openwrt.org/releases/|https://{dst}.openwrt.org/releases/|g',
+                   '/etc/opkg/distfeeds.conf')
         result = subprocess.run(command, timeout=180)
         if result.returncode == 0:
             return
